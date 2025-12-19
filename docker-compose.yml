@@ -22,7 +22,9 @@ services:
       sleep 5 &&
       mc alias set local http://minio:9000 minioadmin minioadmin &&
       mc mb -p local/bronze || true &&
-      mc mb -p local/silver || true
+      mc mb -p local/silver || true &&
+      mc mb -p local/gold || true
+
       "
           
   ingestion:
@@ -44,6 +46,58 @@ services:
       MINIO_SECRET_KEY: minioadmin
       BRONZE_BUCKET: bronze
       SILVER_BUCKET: silver
-  
+
+  gold:
+    build: ./gold
+    depends_on:
+      - minio
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      SILVER_BUCKET: silver
+      GOLD_BUCKET: gold
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: analytics
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  dw-loader:
+    build: ./dw
+    depends_on:
+      - postgres
+      - minio
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      GOLD_BUCKET: gold
+
+      PG_HOST: postgres
+      PG_DB: analytics
+      PG_USER: admin
+      PG_PASSWORD: admin
+
+  metabase:
+    image: metabase/metabase:latest
+    depends_on:
+      - postgres
+    ports:
+      - "3000:3000"
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: analytics
+      MB_DB_PORT: 5432
+      MB_DB_USER: admin
+      MB_DB_PASS: admin
+      MB_DB_HOST: postgres
+
 volumes:
   minio_data:
+  postgres_data:
